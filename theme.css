@@ -1,0 +1,10 @@
+/* Hisaab colours: plum and marigold. Change the look here. */
+:root{
+  --ink:#2A1433; --soft:#5C4A64; --line:#E4DAE8; --page:#FBF7F2;
+  --navy:#3D1A4B; --navy2:#5E2A70; --mint:#FFC44D;
+  --brand:#6B2A80; --brand-tint:#F5EAF8;
+}
+.hero .soft{color:#EFE0F4}
+.hero .meter{background:#7A4F8A}
+#toast button{color:#FFC44D}
+.logo small{display:none}
