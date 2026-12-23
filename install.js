@@ -1,5 +1,5 @@
 'use strict';
-/* "Install app" bar. Uses sheet(), route() and ic() from app.js. */
+/* "Install app" bar. Uses sheet(), toast() and route() from app.js. */
 (() => {
   const bar = document.getElementById('install'), DONE = 'hisaab.installed', LATER = 'hisaab.installLater';
   const read = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -26,7 +26,7 @@
     sheet('Install app', body, '<button type="button" class="btn main" data-act="x">OK</button>');
   }
   bar.addEventListener('click', async e => {
-    if (e.target.closest('#insNo')) { write(LATER, String(Date.now() + 3 * 864e5)); show(); return; }
+    if (e.target.closest('#insNo')) { write(LATER, String(Date.now() + 3 * 864e5)); show(); toast('To install later, open Settings.', [['Open Settings', () => { location.hash = '#/more'; scrollTo(0, 0); }]]); return; }
     if (!e.target.closest('#insYes')) return;
     if (!ask) { help(); return; }
     const p = ask; ask = null;
