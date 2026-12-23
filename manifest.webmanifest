@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Hisaab",
+  "short_name": "Hisaab",
+  "description": "A simple lending book. Records stay on this device.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FBF7F2",
+  "theme_color": "#3D1A4B",
+  "icons": [
+    { "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADAAgMAAAAvsoSUAAAADFBMVEU9Gkt+U0y+i0z/xE3bWJyCAAACQElEQVR42u1YMU7DQBAcO0FEAgkqCiREfhB+gCvqFDR8ASHBD8gTUlDSEokuP3AKHpCSMhIFoksRiQCOhyIB7Pj2fBsMQuims3ITj727s7sGPDw8PDw8PAAAQf5y7aZwote38WMWkNrOr9OAYe5ImLtqmP6laSE0TYSGhbBtItQthKj8RYbaOPw2YWA6QgthbCIkFsLIRJhaCFMTYfS95MuHEUfz9F5rAwAe7wD0nKrk3JCndkZMkhNFfPZJcqopXZKcKVKDnWLB27FFkpEi+SZifUgQ3quc3h2pZCW0SI61Tz3RSJoWM81OSLQ1nZrvUBfdOwEQnkbevb17/zf3BoDkBOBZ5ObeH2aZaOIQmstUJtS1kW5o79DUEtpS5Ksy4xoA9BWETTF7BVyWWdJ3m+IuALxpG7v7W7WMDssZs3OVGU765cN6OLP8aHroveWWUkbIufGzw9PGcmOQM+4TDtYcZGWnNaW3PmrN+Bo6SWZFS3fIGvWDUxLFbu35C4efhK5i+iTJJ9eGtDh/61wJsXaGnmtSzNA1StWf9atsJKImgCAY/Jym9RJNhYSZqTW1SJKj6jRJsYvwhzQF/HFNG1TuZKtqGlajybjbLewpcHY+dgAA1Wgyr5vzzsXQ2YzTDgAEQ+XqaixUYQOWNQn9YaFpUIGhSUu5qKkmtdMVDW2sLdREax6p9lMIodUUuTf2l4F2ErjQEu7dSzQzFwSaTfFgeelzeE+Jahd9XXzScSbwAF3ovkAfw8PDw8PDw0PCO7Ge5OauYR3JAAAAAElFTkSuQmCC", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
