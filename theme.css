@@ -9,9 +9,8 @@
 #toast button{color:#FFC44D}
 .logo small{display:none}
 
-/* install bar */
-#install{max-width:1048px;margin:16px auto 0;padding:18px 20px;border-radius:22px;background:#FFF0CC;border:2px solid #FFC44D;width:calc(100% - 32px);display:flex;flex-wrap:wrap;gap:14px;align-items:center}
-#install p{flex:1 1 240px}
-#install .row{flex:1 1 260px}
+/* install button */
+#install{display:flex;margin:16px auto 0;width:calc(100% - 32px);max-width:1048px}
 .steps{margin:16px 0 0;padding-left:1.4em}
 .steps li{margin-bottom:12px;padding-left:4px}
+@media(min-width:800px){#install{width:max-content;margin-right:max(16px,calc((100% - 1048px)/2))}}

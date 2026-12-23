@@ -1,7 +1,7 @@
 'use strict';
-/* "Install app" bar. Uses sheet(), toast() and route() from app.js. */
+/* "Install app" button. Uses sheet() and route() from app.js. */
 (() => {
-  const bar = document.getElementById('install'), DONE = 'hisaab.installed', LATER = 'hisaab.installLater';
+  const bar = document.getElementById('install'), DONE = 'hisaab.installed';
   const read = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const write = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
   const inApp = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -10,11 +10,8 @@
   let ask = null;
 
   function show() {
-    const page = route().p, later = Date.now() < Number(read(LATER) || 0);
-    const on = !inApp && !read(DONE) && /^https?:$/.test(location.protocol) && (page === 'more' || (page === 'today' && !later));
-    bar.hidden = !on;
-    bar.innerHTML = on ? `<p><b>Keep Hisaab on this ${phone ? 'phone' : 'computer'}</b><br>Open it from its own icon, like any app.</p>
-      <div class="row"><button class="btn main grow" id="insYes">Install app</button>${page === 'today' ? '<button class="btn" id="insNo">Later</button>' : ''}</div>` : '';
+    const page = route().p;
+    bar.hidden = inApp || !!read(DONE) || !/^https?:$/.test(location.protocol) || (page !== 'today' && page !== 'more');
   }
   const steps = a => `<ol class="steps">${a.map(s => `<li>${s}</li>`).join('')}</ol>`;
   function help() {
@@ -25,9 +22,7 @@
       : steps(['Open this page in <b>Chrome</b> or <b>Edge</b>.', 'Click the install icon at the right end of the address bar.', 'Click <b>Install</b>.']);
     sheet('Install app', body, '<button type="button" class="btn main" data-act="x">OK</button>');
   }
-  bar.addEventListener('click', async e => {
-    if (e.target.closest('#insNo')) { write(LATER, String(Date.now() + 3 * 864e5)); show(); toast('To install later, open Settings.', [['Open Settings', () => { location.hash = '#/more'; scrollTo(0, 0); }]]); return; }
-    if (!e.target.closest('#insYes')) return;
+  bar.addEventListener('click', async () => {
     if (!ask) { help(); return; }
     const p = ask; ask = null;
     p.prompt();
