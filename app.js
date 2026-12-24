@@ -22,8 +22,7 @@ const monthOn=(s,add,day)=>{const[y,m]=s.split('-').map(Number);const last=new D
 const isDate=s=>/^\d{4}-\d\d-\d\d$/.test(s||'')&&iso(D(s))===s;
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const LONG=['January','February','March','April','May','June','July','August','September','October','November','December'];
-const nice=s=>{const[y,m,d]=s.split('-').map(Number);return d+' '+MON[m-1]+(y===new Date().getFullYear()?'':' '+y)};
-const full=s=>{const[y,m,d]=s.split('-').map(Number);return d+' '+MON[m-1]+' '+y};
+const dmy=s=>s.split('-').reverse().join('/');
 const mon=s=>MON[+s.slice(5,7)-1]+(s.slice(0,4)===today().slice(0,4)?'':' '+s.slice(2,4));
 const longMon=s=>LONG[+s.slice(5,7)-1]+' '+s.slice(0,4);
 
@@ -60,6 +59,10 @@ function commit(msg,fn,quiet){
   return undo;
 }
 const get=id=>S.loans.find(l=>l.id===id);
+/* one person can have several loans: these tell them apart */
+const heads=a=>plural(new Set(a.map(x=>x.l.name.trim().toLowerCase())).size,'person','people');
+const given=l=>rs(l.principal)+' given '+dmy(l.lentOn);
+const twice=l=>S.loans.some(x=>x!==l&&x.id!==l.id&&!x.closedOn&&x.name.trim().toLowerCase()===l.name.trim().toLowerCase());
 
 /* ---------- the money logic ----------
    Monthly payments always clear the oldest pending month first.
@@ -114,7 +117,6 @@ const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[
 
 /* ---------- messages ---------- */
 const phone=p=>{let d=String(p||'').replace(/\D/g,'').replace(/^0+/,'');return d.length===10?'91'+d:d};
-const dmy=s=>s.split('-').reverse().join('/');
 function remindText(l){
   const c=calc(l),d=c.open[0]||c.next;if(!d)return'';
   const amt=rs(c.pending>0?c.pending:d.left),sig=S.me?'\n- '+S.me:'',when=dmy(d.date),late=c.pending>0&&c.late>0;
@@ -152,7 +154,7 @@ function render(){
   if(!storeOK)h+=`<div class="note bad"><p><b>Nothing is being saved.</b> This browser is blocking storage. Open this file in Chrome or Safari, not in a preview or private window.</p></div>`;
   if(L.some(x=>x.l.demo))h+=`<div class="note"><p>You are looking at example people.</p><button class="btn" data-act="clearDemo">Remove examples</button></div>`;
   else if(L.length&&S.changed>=10&&(!S.lastBackup||days(S.lastBackup,today())>=14))
-    h+=`<div class="note"><p><b>Take a backup.</b> ${S.lastBackup?'The last one was on '+nice(S.lastBackup)+'.':'The records are only on this device.'}</p><button class="btn" data-act="backup">Save backup</button></div>`;
+    h+=`<div class="note"><p><b>Take a backup.</b> ${S.lastBackup?'The last one was on '+dmy(S.lastBackup)+'.':'The records are only on this device.'}</p><button class="btn" data-act="backup">Save backup</button></div>`;
   $('#app').innerHTML=h+(r.p==='p'?vPerson(r.id):{today:vToday,month:vMonth,people:vPeople,more:vMore}[r.p](L));
 }
 const isChase=({l,c})=>!l.closedOn&&c.pending>0&&!(l.promise&&l.promise.date>today());
@@ -167,12 +169,12 @@ function strip(c,n=6){
 function promiseLine(l){
   if(!l.promise)return'';
   const late=l.promise.date<today(),n=l.promise.note?' "'+esc(l.promise.note)+'"':'';
-  return`<p class="small ${late?'t-red':''}" style="margin-top:6px">${late?'Promised for '+nice(l.promise.date)+', not received.':l.promise.date===today()?'Promised to pay today.':'Promised to pay on '+nice(l.promise.date)+'.'}${n}</p>`;
+  return`<p class="small ${late?'t-red':''}" style="margin-top:6px">${late?'Promised for '+dmy(l.promise.date)+', not received.':l.promise.date===today()?'Promised to pay today.':'Promised to pay on '+dmy(l.promise.date)+'.'}${n}</p>`;
 }
 function card({l,c}){
   const[k,t]=status(l,c),amt=c.pending>0?c.pending:c.next?c.next.left:c.balance;
   return`<article class="card"><div class="row" style="align-items:flex-start"><div class="grow"><a class="name" href="#/p/${l.id}">${esc(l.name)}</a><span class="tag ${k}">${t}</span></div><div class="amt">${rs(amt)}</div></div>
-  <p class="small soft" style="margin-top:8px">${c.pending>0?'Pending: '+pendText(c):c.next?'For '+nice(c.next.date):''}</p>${promiseLine(l)}
+  <p class="small" style="margin-top:8px">${given(l)}</p><p class="small soft">${c.pending>0?'Pending: '+pendText(c):c.next?'For '+dmy(c.next.date):''}</p>${promiseLine(l)}
   <div class="acts"><button class="btn main" data-act="pay" data-id="${l.id}">${ic('ok')}Money received</button>${contact(l)}<a class="btn" style="border-color:transparent;min-height:48px" href="#/p/${l.id}">See full account</a></div></article>`;
 }
 const section=(t,s,a,f=card)=>a.length?`<h2>${t} <small>${s}</small></h2><div class="cards">${a.map(f).join('')}</div>`:'';
@@ -188,10 +190,10 @@ function vToday(L){
   const later=A.filter(x=>x.c.pending>0&&!isChase(x)).sort((a,b)=>a.l.promise.date<b.l.promise.date?-1:1);
   const soon=A.filter(x=>!x.c.pending&&!x.c.done&&x.c.next&&days(t,x.c.next.date)<=7).sort((a,b)=>a.c.next.date<b.c.next.date?-1:1);
   const done=A.filter(x=>x.c.done);
-  return`<section class="card hero"><p class="eyebrow">To collect now</p><p class="big-amt">${rs(sum(chase,x=>x.c.pending))}</p><p class="soft">${chase.length?'from '+plural(chase.length,'person','people'):'Nobody to collect from today'}${old>0?', includes older months':''}</p>
+  return`<section class="card hero"><p class="eyebrow">To collect now</p><p class="big-amt">${rs(sum(chase,x=>x.c.pending))}</p><p class="soft">${chase.length?'from '+heads(chase):'Nobody to collect from today'}${old>0?', includes older months':''}</p>
     <div class="meter" role="img" aria-label="${due?Math.round(got/due*100):0} percent of this month received"><i style="width:${due?got/due*100:0}%"></i></div>
     <p>${LONG[+t.slice(5,7)-1]}: ${rs(got)} received out of ${rs(due)}</p>${'speechSynthesis' in window?'<button class="btn" style="margin-top:16px;width:100%;max-width:340px" data-act="speak">Read this to me</button>':''}</section>
-    ${section('Collect now',plural(chase.length,'person','people')+', '+rs(sum(chase,x=>x.c.pending)),chase)}
+    ${section('Collect now',heads(chase)+', '+rs(sum(chase,x=>x.c.pending)),chase)}
     ${chase.length?'':`<div class="card empty" style="margin-top:16px"><b>Nobody to chase today.</b><p class="soft">${soon.length?'The next collections are below.':'No collection falls due in the next 7 days.'}</p></div>`}
     ${section('Promised for later','they gave a date',later)}
     ${section('Coming up','next 7 days',soon)}
@@ -206,14 +208,14 @@ function vMonth(){
   const cash=S.loans.flatMap(l=>l.payments).filter(p=>p.date.slice(0,7)===ym);
   return`<div class="row" style="justify-content:space-between;margin-bottom:14px"><button class="btn sq" data-act="mv" data-n="-1" aria-label="Previous month">${ic('back')}</button><h1>${longMon(first)}</h1><button class="btn sq" data-act="mv" data-n="1" aria-label="Next month">${ic('fwd')}</button></div>
   <dl class="card facts"><div><dt>Due for this month</dt><dd>${rs(due)}</dd></div><div><dt>Received for it</dt><dd class="t-green">${rs(got)}</dd></div><div><dt>Left</dt><dd class="${due-got>0?'t-red':''}">${rs(due-got)}</dd></div><div><dt>All money that came in</dt><dd>${rs(sum(cash,p=>p.amount))}</dd></div></dl>
-  ${rows.length?`<h2>Check list <small>${live.filter(x=>x.d.st==='paid').length} of ${live.length} fully paid</small></h2><ul class="list">${rows.map(({l,d})=>`<li><a class="line" href="#/p/${l.id}"><div class="grow"><b>${esc(l.name)}</b><div class="small soft">Due ${nice(d.date)}</div></div><div class="right"><span class="tag ${X[d.st][0]}">${X[d.st][1]}</span><div class="small">${d.st==='part'?rs(d.paid)+' of '+rs(d.need):rs(d.st==='off'?d.amount:d.need)}</div></div></a></li>`).join('')}</ul>`:'<div class="card empty" style="margin-top:16px">No collection falls in this month.</div>'}`;
+  ${rows.length?`<h2>Check list <small>${live.filter(x=>x.d.st==='paid').length} of ${live.length} fully paid</small></h2><ul class="list">${rows.map(({l,d})=>`<li><a class="line" href="#/p/${l.id}"><div class="grow"><b>${esc(l.name)}</b><div class="small soft">Due ${dmy(d.date)}${twice(l)?'<br>'+given(l):''}</div></div><div class="right"><span class="tag ${X[d.st][0]}">${X[d.st][1]}</span><div class="small">${d.st==='part'?rs(d.paid)+' of '+rs(d.need):rs(d.st==='off'?d.amount:d.need)}</div></div></a></li>`).join('')}</ul>`:'<div class="card empty" style="margin-top:16px">No collection falls in this month.</div>'}`;
 }
 
 function peopleList(L){
   const F={open:x=>!x.l.closedOn,late:x=>x.c.pending>0&&x.c.late>0,part:x=>x.c.part&&!x.l.closedOn,closed:x=>!!x.l.closedOn};
   const a=L.filter(F[filter]).filter(x=>(x.l.name+' '+(x.l.phone||'')+' '+(x.l.note||'')).toLowerCase().includes(q.trim().toLowerCase())).sort((a,b)=>a.l.name.localeCompare(b.l.name));
   if(!a.length)return'<div class="card empty">Nobody here.</div>';
-  return`<ul class="list">${a.map(({l,c})=>{const[k,t]=status(l,c);return`<li><a class="line" href="#/p/${l.id}"><div class="grow"><b>${esc(l.name)}</b><div class="small soft">${rs(l.principal)} given ${nice(l.lentOn)}, ${rs(amountAt(l,today()))} a month</div></div><div class="right"><b>${l.closedOn?rs(sum(l.payments,p=>p.amount)):rs(c.balance)}</b><div class="small soft">${l.closedOn?'received':'to come back'}</div><span class="tag ${k}">${t}</span></div></a></li>`}).join('')}</ul>`;
+  return`<ul class="list">${a.map(({l,c})=>{const[k,t]=status(l,c);return`<li><a class="line" href="#/p/${l.id}"><div class="grow"><b>${esc(l.name)}</b><div class="small soft">${given(l)}, ${rs(amountAt(l,today()))} a month</div></div><div class="right"><b>${l.closedOn?rs(sum(l.payments,p=>p.amount)):rs(c.balance)}</b><div class="small soft">${l.closedOn?'received':'to come back'}</div><span class="tag ${k}">${t}</span></div></a></li>`}).join('')}</ul>`;
 }
 function vPeople(L){
   const A=L.filter(x=>!x.l.closedOn);
@@ -229,16 +231,16 @@ function vPerson(id){
   const dues=[...c.dues].reverse(),all=vPerson.all===id,show=all?dues:dues.slice(0,6);
   return`<a class="row" href="#/people" style="text-decoration:none;font-weight:700;min-height:44px;width:max-content">${ic('back')}All people</a>
   <section class="card"><div class="row wrap" style="justify-content:space-between"><h1>${esc(l.name)}</h1><span class="tag ${k}">${t}</span></div>
-   ${l.closedOn?`<p style="margin-top:10px">Closed on ${full(l.closedOn)}. ${rs(sum(l.payments,p=>p.amount))} received in total${l.writtenOff?', '+rs(l.writtenOff)+' let go':''}.</p>`:
-   `<p class="soft" style="margin-top:10px">${c.pending>0?'Pending now':c.next?'Next collection, '+nice(c.next.date):'Balance'}</p><p class="big-amt ${c.pending>0?'t-red':''}">${rs(c.pending||(c.next?c.next.left:c.balance))}</p>${c.pending>0?`<p class="small soft">${pendText(c)}</p>`:''}${promiseLine(l)}`}
+   ${l.closedOn?`<p style="margin-top:10px">Closed on ${dmy(l.closedOn)}. ${rs(sum(l.payments,p=>p.amount))} received in total${l.writtenOff?', '+rs(l.writtenOff)+' let go':''}.</p>`:
+   `<p class="soft" style="margin-top:10px">${c.pending>0?'Pending now':c.next?'Next collection, '+dmy(c.next.date):'Balance'}</p><p class="big-amt ${c.pending>0?'t-red':''}">${rs(c.pending||(c.next?c.next.left:c.balance))}</p>${c.pending>0?`<p class="small soft">${pendText(c)}</p>`:''}${promiseLine(l)}`}
    ${strip(c)}
    ${l.closedOn?`<div class="row wrap" style="margin-top:16px"><button class="btn" data-act="reopen" data-id="${id}">Open again</button></div>`:`<div class="acts"><button class="btn main" data-act="${c.done?'close':'pay'}" data-id="${id}">${ic('ok')}${c.done?'Close account':'Money received'}</button>${c.done?'':contact(l)}</div>
    ${c.pending>0?`<button class="btn" style="width:100%;margin-top:10px" data-act="promise" data-id="${id}">${l.promise?'Change promised date':'They promised a date'}</button>`:''}`}</section>
   <div class="split"><div>
-   <h2>Months</h2>${dues.length?`<ul class="list">${show.map(d=>`<li><${d.left>0&&!l.closedOn||d.waived?'button':'div'} class="line" ${d.left>0&&!l.closedOn||d.waived?`data-act="due" data-id="${id}" data-m="${d.date.slice(0,7)}"`:''}><div class="grow"><b>${longMon(d.date)}</b><div class="small soft">Due ${nice(d.date)}${d.waived&&d.need?', '+rs(d.waived)+' let go':''}</div></div><div class="right"><span class="tag ${X[d.st][0]}">${d.st==='soon'&&d!==c.next?'Later':X[d.st][1]}</span><div class="small">${d.st==='part'?rs(d.paid)+' of '+rs(d.need)+'<br>'+rs(d.left)+' left':rs(d.need||d.amount)}</div></div></${d.left>0&&!l.closedOn||d.waived?'button':'div'}></li>`).join('')}</ul>${dues.length>6&&!all?`<button class="btn" style="margin-top:10px" data-act="allDues" data-id="${id}">Show all ${dues.length} months</button>`:''}`:'<div class="card soft">No months yet.</div>'}
-   <h2>Money received <small>${rs(sum(l.payments,p=>p.amount))}</small></h2>${pays.length?`<ul class="list">${pays.map(p=>`<li><button class="line" data-act="payopt" data-id="${id}" data-pid="${p.id}"><div class="grow"><b>${rs(p.amount)}</b>${p.kind==='principal'?' <span class="tag">Principal</span>':''}<div class="small soft">${esc(p.mode||'Cash')}${p.note?', '+esc(p.note):''}</div></div><div class="right soft">${full(p.date)}</div></button></li>`).join('')}</ul>`:'<div class="card soft">Nothing received yet.</div>'}
+   <h2>Months</h2>${dues.length?`<ul class="list">${show.map(d=>`<li><${d.left>0&&!l.closedOn||d.waived?'button':'div'} class="line" ${d.left>0&&!l.closedOn||d.waived?`data-act="due" data-id="${id}" data-m="${d.date.slice(0,7)}"`:''}><div class="grow"><b>${longMon(d.date)}</b><div class="small soft">Due ${dmy(d.date)}${d.waived&&d.need?', '+rs(d.waived)+' let go':''}</div></div><div class="right"><span class="tag ${X[d.st][0]}">${d.st==='soon'&&d!==c.next?'Later':X[d.st][1]}</span><div class="small">${d.st==='part'?rs(d.paid)+' of '+rs(d.need)+'<br>'+rs(d.left)+' left':rs(d.need||d.amount)}</div></div></${d.left>0&&!l.closedOn||d.waived?'button':'div'}></li>`).join('')}</ul>${dues.length>6&&!all?`<button class="btn" style="margin-top:10px" data-act="allDues" data-id="${id}">Show all ${dues.length} months</button>`:''}`:'<div class="card soft">No months yet.</div>'}
+   <h2>Money received <small>${rs(sum(l.payments,p=>p.amount))}</small></h2>${pays.length?`<ul class="list">${pays.map(p=>`<li><button class="line" data-act="payopt" data-id="${id}" data-pid="${p.id}"><div class="grow"><b>${rs(p.amount)}</b>${p.kind==='principal'?' <span class="tag">Principal</span>':''}<div class="small soft">${esc(p.mode||'Cash')}${p.note?', '+esc(p.note):''}</div></div><div class="right soft">${dmy(p.date)}</div></button></li>`).join('')}</ul>`:'<div class="card soft">Nothing received yet.</div>'}
   </div><div>
-   <h2>Account</h2><dl class="card facts"><div><dt>Money given</dt><dd>${rs(l.principal)}</dd></div><div><dt>Given on</dt><dd>${full(l.lentOn)}</dd></div><div><dt>Every month</dt><dd>${rs(amountAt(l,today()))}</dd></div><div><dt>Collection day</dt><dd>${l.dueDay}${['th','st','nd','rd'][l.dueDay%10>3||~~(l.dueDay/10)===1?0:l.dueDay%10]}</dd></div>
+   <h2>Account</h2><dl class="card facts"><div><dt>Money given</dt><dd>${rs(l.principal)}</dd></div><div><dt>Given on</dt><dd>${dmy(l.lentOn)}</dd></div><div><dt>Every month</dt><dd>${rs(amountAt(l,today()))}</dd></div><div><dt>Collection day</dt><dd>${l.dueDay}${['th','st','nd','rd'][l.dueDay%10>3||~~(l.dueDay/10)===1?0:l.dueDay%10]}</dd></div>
    ${l.type==='interest'?`<div><dt>Principal left</dt><dd>${rs(l.closedOn?0:c.principalLeft)}</dd></div>`:`<div><dt>Total to receive</dt><dd>${rs(l.total)}</dd></div><div><dt>Balance left</dt><dd>${rs(c.balance)}</dd></div>`}
    <div><dt>Type</dt><dd>${l.type==='interest'?'Interest every month':'Instalments'}</dd></div>${l.phone?`<div><dt>Phone</dt><dd>${esc(l.phone)}</dd></div>`:''}${l.note?`<div style="grid-column:1/-1"><dt>Note</dt><dd style="font-weight:400">${esc(l.note)}</dd></div>`:''}</dl>
    <div style="display:grid;gap:10px;margin-top:14px">${l.closedOn?'':`<button class="btn" data-act="calendar" data-id="${id}">Set phone reminder</button>`}<button class="btn" data-act="statement" data-id="${id}">Share account details</button>${l.closedOn?'':`<button class="btn" data-act="edit" data-id="${id}">Edit details</button>${c.done?'':`<button class="btn" data-act="close" data-id="${id}">Settle and close</button>`}`}<button class="btn red" data-act="del" data-id="${id}">Delete</button></div>
@@ -248,7 +250,7 @@ function vPerson(id){
 function vMore(L){
   const canShare=!!navigator.canShare;
   return`<h1>Settings</h1>
-  <h2>Backup</h2><div class="card"><p>The records are kept only on this device, in this browser. Clearing browser data or losing the phone will remove them, so keep a backup file somewhere else.</p><p class="soft small" style="margin-top:6px">${S.lastBackup?'Last backup: '+full(S.lastBackup):'No backup taken yet'}</p>
+  <h2>Backup</h2><div class="card"><p>The records are kept only on this device, in this browser. Clearing browser data or losing the phone will remove them, so keep a backup file somewhere else.</p><p class="soft small" style="margin-top:6px">${S.lastBackup?'Last backup: '+dmy(S.lastBackup):'No backup taken yet'}</p>
    <div class="row wrap" style="margin-top:14px"><button class="btn main" data-act="backup">Save backup file</button>${canShare?'<button class="btn" data-act="shareBackup">Send backup to someone</button>':''}<button class="btn" data-act="restore">Restore from file</button><button class="btn" data-act="csv">Download for Excel</button></div></div>
   <h2>Reminders</h2><div class="card"><p>Put every active person's collection day into this phone's calendar. The calendar will then ring even when this page is closed.</p><button class="btn" style="margin-top:14px" data-act="icsAll" ${L.some(x=>!x.l.closedOn)?'':'disabled'}>Add all to calendar</button>
    <div class="field"><label for="me">Your name, for WhatsApp messages</label><input type="text" id="me" value="${esc(S.me)}" maxlength="60" autocomplete="name"></div>
@@ -268,7 +270,7 @@ const dlg=$('#dlg');
 function sheet(title,body,foot,onSubmit){
   dlg.innerHTML=`<form novalidate><div class="dh"><h2 id="dlgT">${title}</h2><button type="button" data-act="x" aria-label="Close">${ic('x')}</button></div><div class="db">${body}<p class="err" role="alert" hidden></p></div>${foot?`<div class="df">${foot}</div>`:''}</form>`;
   const f=$('form',dlg);f.onsubmit=e=>{e.preventDefault();if(onSubmit)onSubmit(f)};
-  if(!dlg.open)dlg.showModal();dlg.scrollTop=0;return f;
+  if(!dlg.open)dlg.showModal();dlg.scrollTop=0;showDates();return f;
 }
 const shut=()=>{if(dlg.open)dlg.close()};
 function fail(f,name,msg){
@@ -280,9 +282,14 @@ function fail(f,name,msg){
 /* a warning lets the same values through on the second press */
 function warn(f,key,msg){if(f.dataset.ok===key)return true;f.dataset.ok=key;fail(f,null,msg+' Press the button again to save anyway.');return false}
 const money=(name,label,val,hint='')=>`<div class="field"><label for="f_${name}">${label}</label><input class="money" type="text" inputmode="decimal" autocomplete="off" id="f_${name}" name="${name}" placeholder="₹" value="${val?num(val):''}">${hint?`<p class="hint">${hint}</p>`:''}</div>`;
-const dateF=(name,label,val,hint='',max='')=>`<div class="field"><label for="f_${name}">${label}</label><input type="date" id="f_${name}" name="${name}" value="${val||''}" ${max?`max="${max}"`:''}>${hint?`<p class="hint">${hint}</p>`:''}</div>`;
+const dateF=(name,label,val,hint='',max='')=>`<div class="field"><label for="f_${name}">${label}</label><div class="date"><input type="date" id="f_${name}" name="${name}" value="${val||''}" ${max?`max="${max}"`:''}><span aria-hidden="true"></span>${ic('cal')}</div>${hint?`<p class="hint">${hint}</p>`:''}</div>`;
 const textF=(name,label,val,type='text',x='')=>`<div class="field"><label for="f_${name}">${label}</label><input type="${type}" id="f_${name}" name="${name}" value="${esc(val||'')}" ${x}></div>`;
 const radio=(name,opts,sel,h)=>`<div class="pick ${h?'h':''}">${opts.map(([v,n,s])=>`<label><input type="radio" name="${name}" value="${v}" ${v===sel?'checked':''}>${n}${s?`<span>${s}</span>`:''}</label>`).join('')}</div>`;
+
+const showDates=()=>dlg.querySelectorAll('.date').forEach(b=>{const v=$('input',b).value,s=$('span',b);s.textContent=v?dmy(v):'DD/MM/YYYY';s.className=v?'':'soft'});
+dlg.addEventListener('input',showDates);dlg.addEventListener('change',showDates);
+const openPicker=e=>{if(e.target.type!=='date'||!e.target.showPicker)return;if(e.type==='click'){if(matchMedia('(pointer:coarse)').matches)return}else{if(['Tab','Escape','Shift'].includes(e.key))return;e.preventDefault()}try{e.target.showPicker()}catch(x){}};
+dlg.addEventListener('click',openPicker);dlg.addEventListener('keydown',openPicker);
 
 /* ---------- add / edit person ---------- */
 function openLoan(l){
@@ -312,9 +319,9 @@ function openLoan(l){
     if(l)$('#when',f).hidden=!(parse(E.monthly.value)>0&&parse(E.monthly.value)!==cur);
     const m=parse(E.monthly.value),T=parse(E.total.value),pv=$('#pv',f);let s='';
     if(m>0&&isDate(E.firstDue.value)){const day=dueDay();
-      if(type()==='interest')s=`${rs(m)} every month, starting ${full(E.firstDue.value)}.`;
-      else if(T>0&&!l){const c=Math.ceil(r2(T/m)),last=r2(T-m*(c-1));s=`${plural(c,'collection')}, from ${full(E.firstDue.value)} to ${full(monthOn(E.firstDue.value,c-1,day))}.${last!==m?' The last one is '+rs(last)+'.':''}`}}
-    pv.hidden=!s;pv.textContent=s;
+      if(type()==='interest')s=`${rs(m)} every month, starting ${dmy(E.firstDue.value)}.`;
+      else if(T>0&&!l){const c=Math.ceil(r2(T/m)),last=r2(T-m*(c-1));s=`${plural(c,'collection')}, from ${dmy(E.firstDue.value)} to ${dmy(monthOn(E.firstDue.value,c-1,day))}.${last!==m?' The last one is '+rs(last)+'.':''}`}}
+    pv.hidden=!s;pv.textContent=s;showDates();
   };
   /* money given on the 31st should stay on the last day of each month */
   const dueDay=()=>{const d=E.firstDue.value,g=+E.lentOn.value.slice(8),x=+d.slice(8);if(l&&d===l.firstDue)return l.dueDay;return monthOn(d,0,31)===d&&g>x?g:x};
@@ -350,7 +357,7 @@ function openPay(l,p){
   const def=p?p.amount:c.pending>0?c.pending:one?one.left:0;
   const chips=[];if(c.pending>0)chips.push(['All pending',c.pending]);if(one&&one.left!==c.pending)chips.push([mon(one.date),one.left]);
   if(!int&&c.balance>0&&c.balance!==c.pending)chips.push(['Full balance',c.balance]);
-  const f=sheet(p?'Edit payment':'Received from '+esc(l.name),`
+  const f=sheet(p?'Edit payment':'Received from '+esc(l.name),`<p class="preview">${given(l)}</p>
    ${int?`<fieldset class="field"><legend class="lab">What was paid?</legend>${radio('kind',[['monthly','Monthly amount'],['principal','Principal']],p?p.kind:'monthly',true)}</fieldset>`:''}
    ${money('amount','Amount',def)}
    <div class="row wrap" id="chips" style="margin-top:10px">${chips.map(([n,a])=>`<button type="button" class="chip" data-fill="${a}">${n} ${rs(a)}</button>`).join('')}</div>
@@ -387,7 +394,7 @@ function openPay(l,p){
     if(date<l.lentOn)return fail(f,'date','This is before the money was given.');
     const nm=!$('#newm',f).hidden?parse(E.newMonthly.value):0;if(Number.isNaN(nm)||(!$('#newm',f).hidden&&!(nm>0)))return fail(f,'newMonthly','Write the monthly amount.');
     const pd=!$('#prom',f).hidden?E.promise.value:'';if(pd&&pd<t)return fail(f,'promise','The promised date has already passed.');
-    if(base.payments.some(x=>x.date===date&&x.amount===amount&&x.kind===k)&&!warn(f,'d'+date+amount+k,`${rs(amount)} on ${nice(date)} is already recorded.`))return;
+    if(base.payments.some(x=>x.date===date&&x.amount===amount&&x.kind===k)&&!warn(f,'d'+date+amount+k,`${rs(amount)} on ${dmy(date)} is already recorded.`))return;
     const id=p?p.id:uid(),rec={id,date,amount,kind:k,mode:E.mode.value,note:E.note.value.trim()};
     shut();
     const undo=commit(p?'Payment changed':`${rs(amount)} from ${l.name} saved`,()=>{
@@ -397,7 +404,7 @@ function openPay(l,p){
     },!p);
     if(p)return;
     const o=get(l.id),n=calc(o);
-    sheet('Saved',`<div style="text-align:center;padding-top:22px"><span class="tick">${ic('ok')}</span><p class="big-amt" style="margin-top:12px">${rs(amount)}</p><p>received from <b>${esc(l.name)}</b></p><p class="preview">${n.done?'Everything is received. You can close this account.':n.pending>0?`<b class="t-red">${rs(n.pending)} is still pending.</b>`:'Nothing is pending now.'+(n.next?' Next collection: '+nice(n.next.date)+'.':'')}</p>
+    sheet('Saved',`<div style="text-align:center;padding-top:22px"><span class="tick">${ic('ok')}</span><p class="big-amt" style="margin-top:12px">${rs(amount)}</p><p>received from <b>${esc(l.name)}</b></p><p class="small soft">${given(l)}</p><p class="preview">${n.done?'Everything is received. You can close this account.':n.pending>0?`<b class="t-red">${rs(n.pending)} is still pending.</b>`:'Nothing is pending now.'+(n.next?' Next collection: '+dmy(n.next.date)+'.':'')}</p>
       <div class="acts">${n.done?`<button type="button" class="btn main" data-act="close" data-id="${l.id}">Close account</button>`:''}<button type="button" class="btn ${n.done?'':'main'}" data-act="x">OK</button>${phone(l.phone)?`<a class="btn wa" target="_blank" rel="noopener" href="${esc(wa(o,receiptText(o,rec)))}">Send receipt on WhatsApp</a>`:''}<button type="button" class="btn red" id="undo">Undo, this was a mistake</button></div></div>`);
     $('#undo').onclick=()=>{shut();undo()};
   }
@@ -406,7 +413,7 @@ function openPay(l,p){
 /* ---------- close ---------- */
 function openClose(l){
   const c=calc(l),t=today();
-  const f=sheet('Settle and close',`<p style="margin-top:14px">${c.balance>0?`${rs(c.balance)} is still to come from <b>${esc(l.name)}</b>${l.type==='interest'?` (${rs(c.principalLeft)} principal, ${rs(c.pending)} monthly amount)`:''}.`:`Everything is received from <b>${esc(l.name)}</b>.`}</p>
+  const f=sheet('Settle and close',`<p class="preview">${given(l)}</p><p style="margin-top:14px">${c.balance>0?`${rs(c.balance)} is still to come from <b>${esc(l.name)}</b>${l.type==='interest'?` (${rs(c.principalLeft)} principal, ${rs(c.pending)} monthly amount)`:''}.`:`Everything is received from <b>${esc(l.name)}</b>.`}</p>
    ${c.balance>0?money('amount','Final amount received today',c.balance,'Write 0 if nothing was received.')+'<p class="preview" id="pv"></p>':''}
    <p class="hint soft" style="margin-top:14px">The account moves to Closed. The record stays and can be opened again.</p>`,`<button class="btn main">Close account</button>`,()=>{
     const a=c.balance>0?parse(f.elements.amount.value):0;
@@ -429,12 +436,12 @@ const nextDue=l=>{const c=calc(l),t=c.open.find(d=>d.date===today());return t||c
 function ics(loans){
   const e=s=>String(s).replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/[,;]/g,'\\$&'),st=new Date().toISOString().replace(/[-:]|\.\d+/g,'');
   const ev=loans.map(l=>{const d=nextDue(l);if(!d)return'';const x=d.date.replace(/-/g,'');
-    return['BEGIN:VEVENT',`UID:hisaab-${l.id}@local`,`DTSTAMP:${st}`,`DTSTART:${x}T090000`,`DTEND:${x}T091500`,`RRULE:${rrule(l,d)}`,`SUMMARY:${e('Collect '+rs(amountAt(l,d.date))+' from '+l.name)}`,`DESCRIPTION:${e(l.phone?'Phone: '+l.phone:'Mark it in Hisaab after receiving.')}`,'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Collection due','TRIGGER:PT0M','END:VALARM','END:VEVENT'].join('\r\n')}).filter(Boolean);
+    return['BEGIN:VEVENT',`UID:hisaab-${l.id}@local`,`DTSTAMP:${st}`,`DTSTART:${x}T090000`,`DTEND:${x}T091500`,`RRULE:${rrule(l,d)}`,`SUMMARY:${e('Collect '+rs(amountAt(l,d.date))+' from '+l.name+(twice(l)?' ('+given(l)+')':''))}`,`DESCRIPTION:${e(l.phone?'Phone: '+l.phone:'Mark it in Hisaab after receiving.')}`,'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Collection due','TRIGGER:PT0M','END:VALARM','END:VEVENT'].join('\r\n')}).filter(Boolean);
   return['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Hisaab//EN','CALSCALE:GREGORIAN',...ev,'END:VCALENDAR',''].join('\r\n');
 }
 function openCal(l){
   const d=nextDue(l);if(!d)return toast('No collection is left to remind about.');
-  const x=d.date.replace(/-/g,''),u='https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:'Collect '+rs(amountAt(l,d.date))+' from '+l.name,dates:`${x}T090000/${x}T091500`,recur:'RRULE:'+rrule(l,d),ctz:'Asia/Kolkata'});
+  const x=d.date.replace(/-/g,''),u='https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:'Collect '+rs(amountAt(l,d.date))+' from '+l.name+(twice(l)?' ('+given(l)+')':''),dates:`${x}T090000/${x}T091500`,recur:'RRULE:'+rrule(l,d),ctz:'Asia/Kolkata'});
   sheet('Set phone reminder',`<p style="margin-top:14px">Your calendar will remind you at 9 in the morning on collection day, every month, even when this page is closed.</p><div style="display:grid;gap:10px;margin-top:16px"><a class="btn main" target="_blank" rel="noopener" href="${esc(u)}">Add to Google Calendar</a><button type="button" class="btn" data-act="icsOne" data-id="${l.id}">iPhone or other calendar</button></div><p class="hint soft" style="margin-top:14px">In Google Calendar, press Save. When the account is closed, delete the reminder from the calendar.</p>`);
 }
 
@@ -451,12 +458,12 @@ function restore(){
   };i.click();
 }
 function csv(){
-  const c=v=>{let s=String(v??'');if(typeof v==='string'&&/^[=+\-@\t]/.test(s))s="'"+s;return/[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+  const xd=s=>({date:s}),c=v=>{if(v&&v.date)return'"=""'+dmy(v.date)+'"""';let s=String(v??'');if(typeof v==='string'&&/^[=+\-@\t]/.test(s))s="'"+s;return/[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
   const R=[['Name','Phone','Money given','Given on','Type','Monthly amount','Total received','Pending now','Still to come back','Status','Note']];
-  S.loans.forEach(l=>{const k=calc(l);R.push([l.name,l.phone||'',l.principal,l.lentOn,l.type==='interest'?'Interest every month':'Instalments',amountAt(l,today()),sum(l.payments,p=>p.amount),k.pending,k.balance,status(l,k)[1],l.note||''])});
+  S.loans.forEach(l=>{const k=calc(l);R.push([l.name,l.phone||'',l.principal,xd(l.lentOn),l.type==='interest'?'Interest every month':'Instalments',amountAt(l,today()),sum(l.payments,p=>p.amount),k.pending,k.balance,status(l,k)[1],l.note||''])});
   R.push([],['Payments'],['Name','Date','Amount','For','Paid by','Note']);
-  S.loans.flatMap(l=>l.payments.map(p=>[l.name,p.date,p.amount,p.kind==='principal'?'Principal':'Monthly',p.mode||'',p.note||''])).sort((a,b)=>a[1]<b[1]?-1:1).forEach(x=>R.push(x));
-  download('hisaab-'+today()+'.csv','\ufeff'+R.map(r=>r.map(c).join(',')).join('\r\n'),'text/csv');
+  S.loans.flatMap(l=>l.payments.map(p=>[l.name,p.date,p.amount,p.kind==='principal'?'Principal':'Monthly',p.mode||'',p.note||''])).sort((a,b)=>a[1]<b[1]?-1:1).forEach(x=>R.push([x[0],xd(x[1]),...x.slice(2)]));
+  download('hisaab-'+dmy(today()).replace(/\//g,'-')+'.csv','\ufeff'+R.map(r=>r.map(c).join(',')).join('\r\n'),'text/csv');
 }
 
 /* ---------- example data ---------- */
@@ -476,30 +483,30 @@ const ACT={
   clearDemo(){S.loans=S.loans.filter(l=>!l.demo);save();if(route().p==='p')location.hash='#/today';render()},
   speak(){const y=window.speechSynthesis;if(y.speaking){y.cancel();return}
     const a=S.loans.map(l=>({l,c:calc(l)})).filter(isChase).sort((x,z)=>z.c.late-x.c.late);
-    const text=a.length?`Collect from ${plural(a.length,'person','people')}. `+a.map(({l,c})=>`${l.name}, ${num(c.pending)} rupees, ${c.late?plural(c.late,'day')+' late':'due today'}.`).join(' '):'Nobody to collect from today.';
+    const text=a.length?`Collect from ${heads(a)}. `+a.map(({l,c})=>`${l.name}${twice(l)?`, loan of ${num(l.principal)} rupees`:''}, ${num(c.pending)} rupees pending, ${c.late?plural(c.late,'day')+' late':'due today'}.`).join(' '):'Nobody to collect from today.';
     const u=new SpeechSynthesisUtterance(text);u.lang='en-IN';u.rate=.85;y.speak(u)},
   mv(_,e){ym=monthOn(ym+'-01',+e.dataset.n,1).slice(0,7);render();const b=$(`[data-act=mv][data-n="${e.dataset.n}"]`);b&&b.focus()},
   filter(_,e){filter=e.dataset.k;render()},allDues(l){vPerson.all=l.id;render()},big(){S.big=!S.big;save();render()},
   promise(l){const f=sheet('Promised date',`${dateF('date',esc(l.name)+' will pay on',l.promise&&l.promise.date>=today()?l.promise.date:'')}${textF('note','What they said (optional)',l.promise&&l.promise.note,'text','maxlength="150"')}`,`${l.promise?`<button type="button" class="btn" data-act="noPromise" data-id="${l.id}">Remove</button>`:''}<button class="btn main">Save</button>`,()=>{
-    const d=f.elements.date.value;if(!isDate(d)||d<today())return fail(f,'date','Pick today or a later date.');const note=f.elements.note.value.trim();shut();commit('Will remind on '+nice(d),()=>{get(l.id).promise={date:d,note}})})},
+    const d=f.elements.date.value;if(!isDate(d)||d<today())return fail(f,'date','Pick today or a later date.');const note=f.elements.note.value.trim();shut();commit('Will remind on '+dmy(d),()=>{get(l.id).promise={date:d,note}})})},
   noPromise(l){shut();commit('Promise removed',()=>{get(l.id).promise=null})},
   due(l,e){const m=e.dataset.m,d=calc(l).dues.find(x=>x.date.slice(0,7)===m);if(!d)return;
-    sheet(longMon(d.date),`<p style="margin-top:14px">${d.left>0?`${rs(d.left)} left of ${rs(d.need)}, due ${full(d.date)}.`:`${rs(d.waived)} was let go for this month.`}</p><div style="display:grid;gap:10px;margin-top:16px">${d.left>0&&!l.closedOn?`<button type="button" class="btn main" data-act="pay" data-id="${l.id}">Received</button><button type="button" class="btn" data-act="waive" data-id="${l.id}" data-m="${m}">Let go of this ${rs(d.left)}</button>`:''}${d.waived&&!l.closedOn?`<button type="button" class="btn" data-act="unwaive" data-id="${l.id}" data-m="${m}">Collect the ${rs(d.waived)} after all</button>`:''}</div><p class="hint soft" style="margin-top:14px">Money received always clears the oldest unpaid month first.</p>`)},
+    sheet(longMon(d.date),`<p style="margin-top:14px">${d.left>0?`${rs(d.left)} left of ${rs(d.need)}, due ${dmy(d.date)}.`:`${rs(d.waived)} was let go for this month.`}</p><div style="display:grid;gap:10px;margin-top:16px">${d.left>0&&!l.closedOn?`<button type="button" class="btn main" data-act="pay" data-id="${l.id}">Received</button><button type="button" class="btn" data-act="waive" data-id="${l.id}" data-m="${m}">Let go of this ${rs(d.left)}</button>`:''}${d.waived&&!l.closedOn?`<button type="button" class="btn" data-act="unwaive" data-id="${l.id}" data-m="${m}">Collect the ${rs(d.waived)} after all</button>`:''}</div><p class="hint soft" style="margin-top:14px">Money received always clears the oldest unpaid month first.</p>`)},
   waive(l,e){const m=e.dataset.m,d=calc(l).dues.find(x=>x.date.slice(0,7)===m);shut();commit(rs(d.left)+' let go',()=>{const o=get(l.id);o.waived=o.waived||{};o.waived[m]=r2((o.waived[m]||0)+d.left);if(!calc(o).pending)o.promise=null})},
   unwaive(l,e){shut();commit('Added back',()=>{delete get(l.id).waived[e.dataset.m]})},
   payopt(l,e){const p=l.payments.find(x=>x.id===e.dataset.pid),a=`data-id="${l.id}" data-pid="${p.id}"`;
-    sheet(rs(p.amount)+', '+full(p.date),`<div style="display:grid;gap:10px;margin-top:16px">${phone(l.phone)?`<a class="btn" target="_blank" rel="noopener" href="${esc(wa(l,receiptText(l,p)))}">Send receipt on WhatsApp</a>`:''}${l.closedOn?'<p class="soft">Open the account again to change this payment.</p>':`<button type="button" class="btn" data-act="payedit" ${a}>Edit payment</button><button type="button" class="btn red" data-act="paydel" ${a}>Delete payment</button>`}</div>`)},
+    sheet(rs(p.amount)+', '+dmy(p.date),`<div style="display:grid;gap:10px;margin-top:16px">${phone(l.phone)?`<a class="btn" target="_blank" rel="noopener" href="${esc(wa(l,receiptText(l,p)))}">Send receipt on WhatsApp</a>`:''}${l.closedOn?'<p class="soft">Open the account again to change this payment.</p>':`<button type="button" class="btn" data-act="payedit" ${a}>Edit payment</button><button type="button" class="btn red" data-act="paydel" ${a}>Delete payment</button>`}</div>`)},
   payedit(l,e){openPay(l,l.payments.find(x=>x.id===e.dataset.pid))},
   paydel(l,e){const id=e.dataset.pid;shut();commit('Payment deleted',()=>{const o=get(l.id);o.payments=o.payments.filter(x=>x.id!==id);o.amounts=o.amounts.filter(x=>x.pid!==id)})},
   reopen(l){commit(l.name+' opened again',()=>{const o=get(l.id);o.closedOn=null;o.writtenOff=0})},
-  del(l){const c=calc(l);sheet('Delete '+esc(l.name)+'?',`<p style="margin-top:14px">This removes the person and ${plural(l.payments.length,'payment')} from the records.${c.balance>0?` <b>${rs(c.balance)} is still to come back.</b>`:''}</p>${l.closedOn?'':'<p style="margin-top:10px">If the money is settled, close the account instead. That keeps the record.</p>'}`,`${l.closedOn?'<button type="button" class="btn" data-act="x">Keep</button>':`<button type="button" class="btn" data-act="close" data-id="${l.id}">Close instead</button>`}<button class="btn red main">Delete</button>`,()=>{shut();commit(l.name+' deleted',()=>{S.loans=S.loans.filter(x=>x.id!==l.id)});location.hash='#/people'})},
+  del(l){const c=calc(l);sheet('Delete '+esc(l.name)+'?',`<p class="preview">${given(l)}</p><p style="margin-top:14px">This removes the person and ${plural(l.payments.length,'payment')} from the records.${c.balance>0?` <b>${rs(c.balance)} is still to come back.</b>`:''}</p>${l.closedOn?'':'<p style="margin-top:10px">If the money is settled, close the account instead. That keeps the record.</p>'}`,`${l.closedOn?'<button type="button" class="btn" data-act="x">Keep</button>':`<button type="button" class="btn" data-act="close" data-id="${l.id}">Close instead</button>`}<button class="btn red main">Delete</button>`,()=>{shut();commit(l.name+' deleted',()=>{S.loans=S.loans.filter(x=>x.id!==l.id)});location.hash='#/people'})},
   async statement(l){const text=statementText(l);if(phone(l.phone))return sheet('Share account details',`<pre class="preview" style="white-space:pre-wrap;font:inherit">${esc(text)}</pre>`,`<a class="btn main" target="_blank" rel="noopener" href="${esc(wa(l,text))}">Send on WhatsApp</a>`);
     if(navigator.share){try{await navigator.share({text})}catch(e){}return}
     sheet('Account details',`<pre class="preview" style="white-space:pre-wrap;font:inherit">${esc(text)}</pre>`,`<a class="btn main" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text)}">Send on WhatsApp</a>`)},
   icsOne(l){download('reminder.ics',ics([l]),'text/calendar');toast('Open the downloaded file to add it to the calendar.')},
   icsAll(){download('hisaab-reminders.ics',ics(S.loans.filter(l=>!l.closedOn)),'text/calendar');toast('Open the downloaded file to add the reminders.')},
-  backup(){const s={...S,lastBackup:today(),changed:0};download('hisaab-backup-'+today()+'.json',JSON.stringify(s),'application/json');backedUp();toast('Backup saved in Downloads')},
-  async shareBackup(){const file=new File([JSON.stringify({...S,lastBackup:today(),changed:0})],'hisaab-backup-'+today()+'.txt',{type:'text/plain'});
+  backup(){const s={...S,lastBackup:today(),changed:0};download('hisaab-backup-'+dmy(today()).replace(/\//g,'-')+'.json',JSON.stringify(s),'application/json');backedUp();toast('Backup saved in Downloads')},
+  async shareBackup(){const file=new File([JSON.stringify({...S,lastBackup:today(),changed:0})],'hisaab-backup-'+dmy(today()).replace(/\//g,'-')+'.txt',{type:'text/plain'});
     if(!navigator.canShare({files:[file]}))return toast('This browser cannot send files. Use Save backup file.');
     try{await navigator.share({files:[file],title:'Hisaab backup'});backedUp()}catch(e){if(e.name!=='AbortError')toast('Could not send. Use Save backup file.')}}
 };
