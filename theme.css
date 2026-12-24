@@ -14,3 +14,11 @@
 .steps{margin:16px 0 0;padding-left:1.4em}
 .steps li{margin-bottom:12px;padding-left:4px}
 @media(min-width:800px){#install{width:max-content;margin-right:max(16px,calc((100% - 1048px)/2))}}
+
+/* date box, always DD/MM/YYYY */
+.date{position:relative}
+.date input{color:transparent!important;cursor:pointer}
+.date input::-webkit-datetime-edit,.date input::-webkit-date-and-time-value,.date input::-webkit-calendar-picker-indicator{opacity:0}
+.date span{position:absolute;left:18px;top:0;bottom:0;display:flex;align-items:center;pointer-events:none;font-weight:700}
+.date span.soft{font-weight:400}
+.date svg{position:absolute;right:16px;top:50%;transform:translateY(-50%);color:var(--brand);pointer-events:none}
